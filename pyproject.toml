@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vm-tool"
+version = "0.1.0"
+description = "Utilitaire graphique de gestion des VM (sauvegarde/restauration NAS) pour hexa-ai"
+requires-python = ">=3.10"
+authors = [{ name = "hexa-ai" }]
+dependencies = [
+    "PySide6>=6.5",
+    "keyring>=24",
+    "tomli_w>=1.0",
+]
+
+[project.scripts]
+vm-tool = "vm_tool.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra -q"
