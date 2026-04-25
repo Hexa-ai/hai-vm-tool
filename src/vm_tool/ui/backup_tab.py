@@ -74,6 +74,8 @@ class BackupTab(QWidget):
         self.filename_edit = QLineEdit()
         self.filename_edit.textChanged.connect(self._on_filename_changed)
         self.overwrite_label = QLabel()
+        self.status_label = QLabel()
+        self.status_label.setStyleSheet("color: #c44;")
 
         dform = QFormLayout(dst_box)
         row = QHBoxLayout()
@@ -83,6 +85,7 @@ class BackupTab(QWidget):
         dform.addRow(row)
         dform.addRow("Nom du fichier :", self.filename_edit)
         dform.addRow(self.overwrite_label)
+        dform.addRow(self.status_label)
 
         self.backup_btn = QPushButton("Sauvegarder ▶")
         self.backup_btn.setEnabled(False)
@@ -190,12 +193,35 @@ class BackupTab(QWidget):
         size = self._selected_size()
         name = self.filename_edit.text().strip()
         mount = self._current_nas_mount()
+
+        reason = self._first_blocker(vm_name, size, name, mount)
+        self.status_label.setText(reason or "")
+        self.backup_btn.setEnabled(reason is None)
+
+    def _first_blocker(self, vm_name, size, name, mount) -> str | None:
+        if not vm_name:
+            return "Sélectionne une VM arrêtée dans la liste."
+        if not name.endswith(".qcow2"):
+            return "Le nom de fichier doit se terminer par .qcow2."
+        if not mount:
+            cfg = self._main.config.nas
+            target = "Masters" if self.radio_masters.isChecked() else "Perso"
+            share = cfg.masters_share if self.radio_masters.isChecked() else cfg.personal_folder
+            if not share:
+                return f"Partage {target} non renseigné dans Paramètres."
+            return f"Partage {target} ({share}) non monté — ouvre Paramètres et clique « Tester la connexion »."
         staging = os.path.expanduser(self._main.config.advanced.staging_dir)
         os.makedirs(staging, exist_ok=True)
-        staging_ok = shutil.disk_usage(staging).free >= size
-        nas_ok = bool(mount) and shutil.disk_usage(mount).free >= size
-        ok = bool(vm_name and name.endswith(".qcow2") and mount and staging_ok and nas_ok)
-        self.backup_btn.setEnabled(ok)
+        try:
+            free_staging = shutil.disk_usage(staging).free
+        except OSError:
+            free_staging = size  # let it through; failure will surface at copy time
+        if free_staging < size:
+            need = size / (1024 ** 3)
+            free = free_staging / (1024 ** 3)
+            return f"Espace staging insuffisant ({free:.1f} Go libres, {need:.1f} Go nécessaires)."
+        # GVFS often reports unreliable stats; skip NAS-side capacity check.
+        return None
 
     # ----- action -----
 
