@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=vm-tool
+GenericName=Gestion VM
+Comment=Sauvegarde / restauration / maintenance des VM depuis le NAS
+Exec=__EXEC__
+Icon=drive-multidisk
+Terminal=false
+Categories=System;Utility;
+Keywords=VM;Virtual Machine;Libvirt;NAS;Backup;
