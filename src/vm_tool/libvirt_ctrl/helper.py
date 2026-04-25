@@ -20,6 +20,13 @@ def build_command(action: str, *args: str) -> list[str]:
     return ["pkexec", HELPER_PATH, action, *args]
 
 
+def open_helper_stream(action: str, *args: str) -> subprocess.Popen:
+    """Spawn the helper with stdout piped — used to stream large files."""
+    cmd = build_command(action, *args)
+    log.info("Streaming helper: %s", " ".join(cmd))
+    return subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+
 def call_helper(action: str, *args: str) -> None:
     cmd = build_command(action, *args)
     log.info("Running helper: %s", " ".join(cmd))

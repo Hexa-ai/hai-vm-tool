@@ -26,12 +26,12 @@ from PySide6.QtWidgets import (
 )
 
 from vm_tool.libvirt_ctrl.domains import list_all_domains
-from vm_tool.libvirt_ctrl.helper import HelperError, call_helper
+from vm_tool.libvirt_ctrl.helper import HelperError, open_helper_stream
 from vm_tool.nas import listing as nas_listing
 from vm_tool.nas import mount as nas_mount
 from vm_tool.naming import next_version_filename
 from vm_tool.ui.progress_dialog import ProgressDialog
-from vm_tool.workers.copy import CopyWorker
+from vm_tool.workers.copy import StreamCopyWorker
 
 log = logging.getLogger(__name__)
 
@@ -210,16 +210,7 @@ class BackupTab(QWidget):
             if not share:
                 return f"Partage {target} non renseigné dans Paramètres."
             return f"Partage {target} ({share}) non monté — ouvre Paramètres et clique « Tester la connexion »."
-        staging = os.path.expanduser(self._main.config.advanced.staging_dir)
-        os.makedirs(staging, exist_ok=True)
-        try:
-            free_staging = shutil.disk_usage(staging).free
-        except OSError:
-            free_staging = size  # let it through; failure will surface at copy time
-        if free_staging < size:
-            need = size / (1024 ** 3)
-            free = free_staging / (1024 ** 3)
-            return f"Espace staging insuffisant ({free:.1f} Go libres, {need:.1f} Go nécessaires)."
+        # Streaming via pipe — no local staging space needed.
         # GVFS often reports unreliable stats; skip NAS-side capacity check.
         return None
 
@@ -228,48 +219,41 @@ class BackupTab(QWidget):
     def _on_backup(self) -> None:
         vm_name = self._selected_vm_name()
         src_disk = self._selected_disk_path()
+        size = self._selected_size()
         if not vm_name or not src_disk:
             return
-        staging = Path(os.path.expanduser(self._main.config.advanced.staging_dir))
-        staged = staging / os.path.basename(src_disk)
-        # Step 1: helper copy from images to staging (owned by user)
-        try:
-            call_helper("copy-from-images", os.path.basename(src_disk), str(staged))
-        except HelperError as e:
-            QMessageBox.warning(self, "Annulé" if e.cancelled else "Échec", str(e))
-            return
 
-        # Step 2: QThread copy staged -> NAS
         mount = self._current_nas_mount()
         dst = os.path.join(mount, self.filename_edit.text().strip())
-        # Overwrite confirmation
         if os.path.exists(dst):
             btn = QMessageBox.question(
                 self,
                 "Écraser ?",
-                f"{os.path.basename(dst)} existe déjà sur le NAS (modifié le "
-                f"{os.path.getmtime(dst):.0f}). Écraser ?",
+                f"{os.path.basename(dst)} existe déjà sur le NAS. Écraser ?",
                 QMessageBox.Yes | QMessageBox.No,
             )
             if btn != QMessageBox.Yes:
-                staged.unlink(missing_ok=True)
                 return
 
+        try:
+            proc = open_helper_stream("read-image", os.path.basename(src_disk))
+        except OSError as e:
+            QMessageBox.warning(self, "Échec", f"Impossible de lancer le helper : {e}")
+            return
+
         self._dlg = ProgressDialog("Sauvegarde vers NAS", self)
-        self._worker = CopyWorker(str(staged), dst, self)
+        self._worker = StreamCopyWorker(proc, dst, size, self)
         self._worker.progress.connect(self._dlg.set_progress)
-        self._worker.finished_ok.connect(lambda: self._on_done(staged))
-        self._worker.failed.connect(lambda msg: self._on_fail(msg, staged))
+        self._worker.finished_ok.connect(self._on_done)
+        self._worker.failed.connect(self._on_fail)
         self._dlg.cancel_button().clicked.connect(self._worker.cancel)
         self._worker.start()
         self._dlg.exec()
 
-    def _on_done(self, staged: Path) -> None:
+    def _on_done(self) -> None:
         self._dlg.close()
-        staged.unlink(missing_ok=True)
         QMessageBox.information(self, "Terminé", "Sauvegarde réussie.")
 
-    def _on_fail(self, msg: str, staged: Path) -> None:
+    def _on_fail(self, msg: str) -> None:
         self._dlg.close()
-        staged.unlink(missing_ok=True)
         QMessageBox.warning(self, "Échec", msg)

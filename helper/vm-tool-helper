@@ -39,6 +39,16 @@ case "$action" in
     chown "$owner" "$dst"
     ;;
 
+  read-image)
+    # args: <filename_in_images>
+    # Streams the file contents to stdout. Used to back up to NAS without staging.
+    [[ $# -ne 1 ]] && { echo "read-image needs 1 arg" >&2; exit 2; }
+    name="$1"
+    [[ "$name" =~ $SAFE_NAME ]] || { echo "nom invalide: $name" >&2; exit 2; }
+    [[ -f "$IMAGES_DIR/$name" ]] || { echo "source introuvable: $name" >&2; exit 2; }
+    cat -- "$IMAGES_DIR/$name"
+    ;;
+
   delete-in-images)
     # args: <filename1> <filename2> ...
     [[ $# -lt 1 ]] && { echo "delete-in-images needs at least 1 arg" >&2; exit 2; }
