@@ -40,10 +40,11 @@ def test_mount_smb_invokes_gio(monkeypatch):
         return result
 
     monkeypatch.setattr("vm_tool.nas.mount.subprocess.run", fake_run)
-    mount_smb(server="nas", share="hai-vm", username="u", password="p")
+    mount_smb(server="nas", share="hai-vm", username="u", password="p", domain="DOM")
 
     assert calls[0][0][0:2] == ["gio", "mount"]
     assert "smb://u@nas/hai-vm" in calls[0][0]
     # password passed on stdin, not in argv
     assert "p" not in " ".join(calls[0][0])
-    assert calls[0][1].get("input", "").startswith("u\n") or "p" in calls[0][1].get("input", "")
+    # stdin must be exactly two lines: domain then password (URI already has user)
+    assert calls[0][1].get("input") == "DOM\np\n"

@@ -22,10 +22,13 @@ def is_mounted(server: str, share: str, username: str) -> bool:
 
 
 def mount_smb(server: str, share: str, username: str, password: str, *, domain: str = "WORKGROUP") -> None:
-    """Mount the SMB share via `gio mount`, sending credentials on stdin."""
+    """Mount the SMB share via `gio mount`, sending credentials on stdin.
+
+    The URI carries the username, so gio asks only for domain and password
+    (two stdin lines, in that order).
+    """
     uri = f"smb://{username}@{server}/{share}"
-    # gio mount reads lines from stdin in order: user, domain, password.
-    stdin_payload = f"{username}\n{domain}\n{password}\n"
+    stdin_payload = f"{domain}\n{password}\n"
     log.info("Mounting %s for %s", uri, username)
     result = subprocess.run(
         ["gio", "mount", uri],
