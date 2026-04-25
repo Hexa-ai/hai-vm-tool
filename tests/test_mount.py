@@ -1,30 +1,44 @@
 import os
+from pathlib import Path
 from unittest.mock import MagicMock
+
+import pytest
 
 from vm_tool.nas.mount import mount_point_path, is_mounted, mount_smb
 
 
-def test_mount_point_path_format():
+@pytest.fixture
+def fake_gvfs(tmp_path, monkeypatch):
+    root = tmp_path / "gvfs"
+    root.mkdir()
+    monkeypatch.setattr("vm_tool.nas.mount._gvfs_root", lambda: root)
+    return root
+
+
+def test_mount_point_path_format(fake_gvfs):
+    # No mount present → returns canonical predicted path.
     path = mount_point_path(server="192.168.60.2", share="hai-vm", username="jtalbourdet")
     assert path.endswith("gvfs/smb-share:server=192.168.60.2,share=hai-vm,user=jtalbourdet")
     assert str(os.getuid()) in path
 
 
-def test_is_mounted_when_path_exists(tmp_path, monkeypatch):
-    target = tmp_path / "run" / "user" / str(os.getuid()) / "gvfs" / "smb-share:server=s,share=h,user=u"
-    target.mkdir(parents=True)
-    monkeypatch.setattr(
-        "vm_tool.nas.mount.mount_point_path",
-        lambda server, share, username: str(target),
-    )
+def test_is_mounted_when_path_exists(fake_gvfs):
+    (fake_gvfs / "smb-share:server=s,share=h,user=u").mkdir()
     assert is_mounted("s", "h", "u") is True
 
 
-def test_is_mounted_when_missing(tmp_path, monkeypatch):
-    monkeypatch.setattr(
-        "vm_tool.nas.mount.mount_point_path",
-        lambda server, share, username: str(tmp_path / "nope"),
-    )
+def test_is_mounted_is_case_insensitive_on_username(fake_gvfs):
+    (fake_gvfs / "smb-share:server=s,share=h,user=JTA").mkdir()
+    assert is_mounted("s", "h", "jta") is True
+
+
+def test_mount_point_path_returns_actual_dir_when_mounted(fake_gvfs):
+    (fake_gvfs / "smb-share:server=s,share=h,user=JTA").mkdir()
+    path = mount_point_path("s", "h", "jta")
+    assert path.endswith("user=JTA")
+
+
+def test_is_mounted_when_missing(fake_gvfs):
     assert is_mounted("s", "h", "u") is False
 
 

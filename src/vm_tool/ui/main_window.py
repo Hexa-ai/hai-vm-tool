@@ -64,6 +64,8 @@ class MainWindow(QMainWindow):
         central_layout.addWidget(self.tabs)
         self.setCentralWidget(central)
 
+        self.tabs.currentChanged.connect(lambda _i: self._refresh_nas_status())
+
         sb = QStatusBar()
         self.disk_gauge = DiskGauge(
             path="/", warning_pct=self.config.advanced.disk_warning_threshold_pct

@@ -96,20 +96,31 @@ class SettingsDialog(QDialog):
         layout.addWidget(buttons)
 
     def _test_connection(self) -> None:
-        pw = self.password.text() or (
-            nas_credentials.get_password(self.username.text()) or ""
-        )
-        try:
-            nas_mount.mount_smb(
-                server=self.server.text(),
-                share=self.masters.text(),
-                username=self.username.text(),
-                password=pw,
-            )
-        except Exception as e:
-            QMessageBox.critical(self, "Échec", f"Impossible de monter : {e}")
+        username = self.username.text().strip()
+        server = self.server.text().strip()
+        masters = self.masters.text().strip()
+        personal = self.personal.text().strip()
+        pw = self.password.text() or (nas_credentials.get_password(username) or "")
+
+        results = []
+        for label, share in (("Masters", masters), ("Perso", personal)):
+            if not share:
+                continue
+            try:
+                nas_mount.mount_smb(
+                    server=server, share=share, username=username, password=pw,
+                )
+                results.append(f"✓ {label} ({share})")
+            except Exception as e:
+                results.append(f"✗ {label} ({share}) : {e}")
+
+        if not results:
+            QMessageBox.warning(self, "Rien à tester", "Aucun partage renseigné.")
             return
-        QMessageBox.information(self, "Succès", "NAS accessible.")
+        if all(r.startswith("✓") for r in results):
+            QMessageBox.information(self, "Succès", "\n".join(results))
+        else:
+            QMessageBox.warning(self, "Résultat partiel", "\n".join(results))
 
     def _accept(self) -> None:
         cfg = self.result_config
