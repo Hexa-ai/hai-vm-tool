@@ -17,7 +17,8 @@ CHUNK_SIZE = 64 * 1024 * 1024  # 64 MiB
 class StreamCopyWorker(QThread):
     """Read bytes from a subprocess stdout pipe, write to dst, report progress."""
 
-    progress = Signal(int, int, float)  # bytes_copied, total_bytes, speed_bytes_per_sec
+    # qlonglong (int64) — Signal(int) maps to C int32 in PySide6 and overflows past 2 GiB.
+    progress = Signal("qlonglong", "qlonglong", float)  # bytes_copied, total_bytes, speed_bps
     finished_ok = Signal()
     failed = Signal(str)
 
@@ -76,7 +77,7 @@ class StreamCopyWorker(QThread):
 class CopyWorker(QThread):
     """Copy src → dst with chunked IO and progress signals."""
 
-    progress = Signal(int, int, float)  # bytes_copied, total_bytes, speed_bytes_per_sec
+    progress = Signal("qlonglong", "qlonglong", float)  # bytes_copied, total_bytes, speed_bps
     finished_ok = Signal()
     failed = Signal(str)
 
