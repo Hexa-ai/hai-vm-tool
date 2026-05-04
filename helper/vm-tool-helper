@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Root helper for vm-tool. Whitelisted actions on /var/lib/libvirt/images/ only.
+# Invoked exclusively via pkexec — never run directly.
+set -euo pipefail
+
+IMAGES_DIR="/var/lib/libvirt/images"
+SAFE_NAME='^[a-zA-Z0-9_-]{1,64}\.qcow2$'
+
+usage() {
+  echo "usage: $0 <move-to-images|copy-from-images|delete-in-images> ARGS" >&2
+  exit 2
+}
+
+[[ $# -lt 1 ]] && usage
+action="$1"; shift
+
+case "$action" in
+  move-to-images)
+    # args: <absolute_source_path> <destination_filename_in_images>
+    [[ $# -ne 2 ]] && { echo "move-to-images needs 2 args" >&2; exit 2; }
+    src="$1"; dst_name="$2"
+    [[ "$dst_name" =~ $SAFE_NAME ]] || { echo "nom de destination invalide" >&2; exit 2; }
+    [[ -f "$src" ]] || { echo "source introuvable: $src" >&2; exit 2; }
+    [[ "$src" = /* ]] || { echo "source doit être un chemin absolu" >&2; exit 2; }
+    mv -- "$src" "$IMAGES_DIR/$dst_name"
+    chown root:root "$IMAGES_DIR/$dst_name"
+    chmod 600 "$IMAGES_DIR/$dst_name"
+    ;;
+
+  copy-from-images)
+    # args: <source_filename_in_images> <destination_absolute_path_under_home>
+    [[ $# -ne 2 ]] && { echo "copy-from-images needs 2 args" >&2; exit 2; }
+    name="$1"; dst="$2"
+    [[ "$name" =~ $SAFE_NAME ]] || { echo "nom source invalide" >&2; exit 2; }
+    [[ "$dst" = /home/* ]] || { echo "destination doit être sous /home" >&2; exit 2; }
+    [[ -f "$IMAGES_DIR/$name" ]] || { echo "source introuvable: $name" >&2; exit 2; }
+    cp -- "$IMAGES_DIR/$name" "$dst"
+    owner="$(stat -c '%u:%g' "$(dirname "$dst")")"
+    chown "$owner" "$dst"
+    ;;
+
+  read-image)
+    # args: <filename_in_images>
+    # Streams the file contents to stdout. Used to back up to NAS without staging.
+    [[ $# -ne 1 ]] && { echo "read-image needs 1 arg" >&2; exit 2; }
+    name="$1"
+    [[ "$name" =~ $SAFE_NAME ]] || { echo "nom invalide: $name" >&2; exit 2; }
+    [[ -f "$IMAGES_DIR/$name" ]] || { echo "source introuvable: $name" >&2; exit 2; }
+    cat -- "$IMAGES_DIR/$name"
+    ;;
+
+  delete-in-images)
+    # args: <filename1> <filename2> ...
+    [[ $# -lt 1 ]] && { echo "delete-in-images needs at least 1 arg" >&2; exit 2; }
+    for name in "$@"; do
+      [[ "$name" =~ $SAFE_NAME ]] || { echo "nom invalide: $name" >&2; exit 2; }
+      rm -f -- "$IMAGES_DIR/$name"
+    done
+    ;;
+
+  *)
+    echo "action inconnue: $action" >&2
+    exit 2
+    ;;
+esac

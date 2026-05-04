@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>hexa-ai</vendor>
+  <vendor_url>https://hexa-ai.fr</vendor_url>
+
+  <action id="com.hexa-ai.vm-tool.helper">
+    <description>Gestion des images de VM (copie, déplacement, suppression dans /var/lib/libvirt/images)</description>
+    <message>vm-tool a besoin d'accéder à /var/lib/libvirt/images</message>
+    <icon_name>drive-multidisk</icon_name>
+    <defaults>
+      <allow_any>auth_admin_keep</allow_any>
+      <allow_inactive>auth_admin_keep</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/libexec/vm-tool-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">--</annotate>
+  </action>
+</policyconfig>
